@@ -1,0 +1,39 @@
+
+
+.print-only {
+    display: none;
+}
+
+@media print {
+    body {
+        background: #ffffff;
+        color: #000000;
+        font-size: 12px;
+    }
+
+    .sidebar,
+    .topbar,
+    .app-footer,
+    .no-print {
+        display: none !important;
+    }
+
+    .main-content {
+        padding: 0;
+        max-width: 100%;
+    }
+
+    .card,
+    .stat-card {
+        box-shadow: none;
+        border-color: #cbd5e1;
+        break-inside: avoid;
+    }
+
+    .print-only {
+        display: block;
+        margin-bottom: 1rem;
+        border-bottom: 2px solid #000000;
+        padding-bottom: 0.5rem;
+    }
+}
