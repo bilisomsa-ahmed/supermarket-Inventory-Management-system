@@ -1,0 +1,162 @@
+<?php
+/**
+ * API Endpoint: POST /api/sales/create.php
+ * Owner: Member 5 (Dangeso Tufa)
+ * Access: Storekeeper only
+ */
+
+require_once __DIR__ . '/../../includes/auth.php';
+
+requireHttpMethod('POST');
+$storekeeper = requireRole('storekeeper', true);
+
+$input = getRequestData();
+requireValidCsrf($input, true);
+
+$rawItems = $input['items'] ?? null;
+if (!is_array($rawItems) || count($rawItems) === 0) {
+    jsonResponse(false, 'Please select at least one item to record a sale.', null, 422);
+}
+
+// Validate and combine quantities by item_id
+$requestedByItem = [];
+foreach ($rawItems as $index => $line) {
+    if (!is_array($line)) {
+        jsonResponse(false, 'Invalid sale item format at row ' . ($index + 1) . '.', null, 422);
+    }
+
+    $rawItemId = $line['item_id'] ?? null;
+    $rawQty = $line['quantity'] ?? null;
+
+    $isValidId = is_int($rawItemId) || (is_string($rawItemId) && ctype_digit($rawItemId));
+    $isValidQty = is_int($rawQty) || (is_string($rawQty) && ctype_digit($rawQty));
+
+    if (!$isValidId || (int) $rawItemId <= 0) {
+        jsonResponse(false, 'Invalid item selected at row ' . ($index + 1) . '.', null, 422);
+    }
+
+    if (!$isValidQty || (int) $rawQty <= 0) {
+        jsonResponse(false, 'Quantity must be a positive whole number at row ' . ($index + 1) . '.', null, 422);
+    }
+
+    $itemId = (int) $rawItemId;
+    $qty = (int) $rawQty;
+
+    $requestedByItem[$itemId] = ($requestedByItem[$itemId] ?? 0) + $qty;
+}
+
+// Sort item IDs so row locks always happen in a consistent order
+ksort($requestedByItem);
+
+try {
+    $pdo = getDbConnection();
+    $pdo->beginTransaction();
+
+    $lockStmt = $pdo->prepare(
+        'SELECT item_id, item_name, price, quantity, low_stock_threshold
+         FROM items
+         WHERE item_id = :item_id
+         FOR UPDATE'
+    );
+
+    $preparedLines = [];
+    $totalAmount = 0.00;
+
+    foreach ($requestedByItem as $itemId => $requestedQty) {
+        $lockStmt->execute([':item_id' => $itemId]);
+        $item = $lockStmt->fetch();
+
+        if (!$item) {
+            $pdo->rollBack();
+            jsonResponse(false, 'Selected item (ID ' . $itemId . ') was not found.', null, 404);
+        }
+
+        $availableQty = (int) $item['quantity'];
+        if ($requestedQty > $availableQty) {
+            $pdo->rollBack();
+            jsonResponse(
+                false,
+                sprintf(
+                    'Insufficient stock for "%s". Available: %d, requested: %d.',
+                    $item['item_name'],
+                    $availableQty,
+                    $requestedQty
+                ),
+                null,
+                422
+            );
+        }
+
+        $unitPrice = round((float) $item['price'], 2);
+        $lineTotal = round($unitPrice * $requestedQty, 2);
+        $totalAmount = round($totalAmount + $lineTotal, 2);
+
+        $preparedLines[] = [
+            'item_id'             => $itemId,
+            'item_name'           => $item['item_name'],
+            'quantity'            => $requestedQty,
+            'unit_price'          => number_format($unitPrice, 2, '.', ''),
+            'line_total'          => number_format($lineTotal, 2, '.', ''),
+            'remaining_stock'     => $availableQty - $requestedQty,
+            'low_stock_threshold' => (int) $item['low_stock_threshold'],
+        ];
+    }
+
+    // 1. Insert sale header
+    $saleStmt = $pdo->prepare(
+        'INSERT INTO sales (user_id, total_amount) VALUES (:user_id, :total_amount)'
+    );
+    $saleStmt->execute([
+        ':user_id'      => $storekeeper['user_id'],
+        ':total_amount' => number_format($totalAmount, 2, '.', ''),
+    ]);
+    $saleId = (int) $pdo->lastInsertId();
+
+    // 2. Insert sale_items and deduct inventory stock
+    $saleItemStmt = $pdo->prepare(
+        'INSERT INTO sale_items (sale_id, item_id, quantity, unit_price, line_total)
+         VALUES (:sale_id, :item_id, :quantity, :unit_price, :line_total)'
+    );
+
+    $deductStmt = $pdo->prepare(
+        'UPDATE items SET quantity = quantity - :qty WHERE item_id = :item_id AND quantity >= :qty_check'
+    );
+
+    foreach ($preparedLines as $line) {
+        $saleItemStmt->execute([
+            ':sale_id'    => $saleId,
+            ':item_id'    => $line['item_id'],
+            ':quantity'   => $line['quantity'],
+            ':unit_price' => $line['unit_price'],
+            ':line_total' => $line['line_total'],
+        ]);
+
+        $deductStmt->execute([
+            ':qty'       => $line['quantity'],
+            ':item_id'   => $line['item_id'],
+            ':qty_check' => $line['quantity'],
+        ]);
+
+        if ($deductStmt->rowCount() !== 1) {
+            throw new RuntimeException('Stock deduction failed for item ID ' . $line['item_id']);
+        }
+    }
+
+    $pdo->commit();
+
+    $lowStockItems = fetchLowStockItems($pdo);
+
+    jsonResponse(true, 'Sale recorded successfully.', [
+        'sale_id'         => $saleId,
+        'total_amount'    => number_format($totalAmount, 2, '.', ''),
+        'items'           => $preparedLines,
+        'low_stock_items' => $lowStockItems,
+        'low_stock_count' => count($lowStockItems),
+    ], 201);
+} catch (Throwable $e) {
+    if (isset($pdo) && $pdo instanceof PDO && $pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    error_log('Create sale error: ' . $e->getMessage());
+    jsonResponse(false, 'Unable to complete the sale transaction. No stock was changed.', null, 500);
+}
