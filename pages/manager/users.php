@@ -1,149 +1,129 @@
 <?php
-session_start();
+require_once __DIR__ . '/../../includes/auth.php';
 
-if (empty($_SESSION['csrf_token'])) {
-  $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
+$user = requireRole('manager');
+$csrfToken = getCsrfToken();
+
+$pageTitle = 'User Management';
+$activeNav = 'users';
+$pageScripts = ['assets/js/users.js'];
+
+require_once __DIR__ . '/../../includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="en">
 
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-  <title>User Management</title>
-  <!-- Bootstrap CSS -->
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="../../assets/css/styles.css">
-</head>
 
-<body class="bg-light">
-  <div class="container mt-5">
-    <div class="row justify-content-center">
-      <div class="col-md-7 col-lg-6">
-        <div class="card shadow border-0">
-          <div class="card-header bg-primary text-white py-3">
-            <h4 class="mb-0">Create New User</h4>
-          </div>
-          <div class="card-body p-4">
-            <?php if (isset($_SESSION['success'])): ?>
+<div class="container mt-4 mb-5">
 
-              <div class="alert alert-success alert-dismissible fade show" role="alert">
+  <!-- Create user form -->
+  <div class="row justify-content-center">
+    <div class="col-md-7 col-lg-6">
+      <div class="card shadow border-0">
+        <div class="card-header bg-primary text-white py-3">
+          <h4 class="mb-0">Create New User</h4>
+        </div>
 
-                <?php
-                echo htmlspecialchars($_SESSION['success']);
-                unset($_SESSION['success']);
-                ?>
+        <div class="card-body p-4">
 
-                <button type="button" class="btn-close" data-bs-dismiss="alert">
-                </button>
+          <?php if (isset($_SESSION['success'])): ?>
+            <div class="alert alert-success" role="alert">
+              <?= htmlspecialchars($_SESSION['success'], ENT_QUOTES, 'UTF-8') ?>
+            </div>
+            <?php unset($_SESSION['success']); ?>
+          <?php endif; ?>
 
-              </div>
+          <?php if (isset($_SESSION['error'])): ?>
+            <div class="alert alert-danger" role="alert">
+              <?= htmlspecialchars($_SESSION['error'], ENT_QUOTES, 'UTF-8') ?>
+            </div>
+            <?php unset($_SESSION['error']); ?>
+          <?php endif; ?>
 
-            <?php endif; ?>
+          <form action="../../api/users/create.php" method="POST" id="userForm"
+            data-check-username="../../api/users/check-username.php">
 
-            <?php if (isset($_SESSION['error'])): ?>
+            <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, 'UTF-8') ?>">
 
-              <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <!-- Full name -->
+            <div class="mb-3">
+              <label for="fullname" class="form-label">
+                Full Name
+              </label>
+              <input type="text" class="form-control" id="fullname" name="fullname" placeholder="Enter full name"
+                minlength="3" maxlength="100" required>
+              <small id="fullnameMessage"></small>
+            </div>
 
-                <?php
-                echo htmlspecialchars($_SESSION['error']);
-                unset($_SESSION['error']);
-                ?>
+            <!-- Username -->
+            <div class="mb-3">
+              <label for="username" class="form-label">
+                Username
+              </label>
+              <input type="text" class="form-control" id="username" name="username" placeholder="Enter username"
+                minlength="4" maxlength="50" required>
+              <small id="usernameMessage"></small>
+            </div>
 
-                <button type="button" class="btn-close" data-bs-dismiss="alert">
-                </button>
+            <!-- Password -->
+            <div class="mb-3">
+              <label for="password" class="form-label">
+                Password
+              </label>
+              <input type="password" class="form-control" id="password" name="password" placeholder="Enter password"
+                autocomplete="new-password" minlength="8" required>
+              <small id="passwordMessage"></small>
+            </div>
 
-              </div>
+            <!-- Role -->
+            <div class="mb-4">
+              <label for="role" class="form-label">
+                User Role
+              </label>
+              <select class="form-select" id="role" name="role" required>
+                <option value="" selected disabled>
+                  Select user role
+                </option>
+                <option value="manager">Manager</option>
+                <option value="storekeeper">Storekeeper</option>
+              </select>
+              <small id="roleMessage"></small>
+            </div>
 
-            <?php endif; ?>
-            <form action="../../api/users/create.php" method="POST" id="userForm"
-              data-check-username="../../api/users/check-username.php">
-              <input type="hidden" name="csrf_token" value="<?php echo htmlspecialchars($_SESSION['csrf_token']); ?>">
-              <!-- Full Name -->
-              <div class="mb-3">
-                <label for="fullname" class="form-label">
-                  Full Name
-                </label>
-
-                <input type="text" class="form-control" id="fullname" name="fullname" placeholder="Enter full name">
-                <small id="fullnameMessage"></small>
-              </div>
-
-              <!-- Username -->
-              <div class="mb-3">
-                <label for="username" class="form-label">
-                  Username
-                </label>
-                <input type="text" class="form-control" id="username" name="username" placeholder="Enter username">
-                <small id="usernameMessage"></small>
-              </div>
-
-              <!-- Password -->
-              <div class="mb-3">
-                <label for="password" class="form-label">
-                  Password
-                </label>
-                <input type="password" class="form-control" id="password" name="password" placeholder="Enter password">
-                <small id="passwordMessage"></small>
-              </div>
-
-              <!-- Role -->
-              <div class="mb-4">
-                <label for="role" class="form-label">
-                  User Role
-                </label>
-                <select class="form-select" id="role" name="role">
-                  <option value="" selected disabled>
-                    Select user role
-                  </option>
-                  <option value="manager">Manager</option>
-                  <option value="storekeeper">Storekeeper</option>
-                </select>
-                <small id="roleMessage"></small>
-              </div>
-
-              <!-- Submit Button -->
-              <div class="d-grid">
-                <button type="submit" class="btn btn-primary btn-lg" id="submitBtn" disabled>
-                  Create User
-                </button>
-              </div>
-
-            </form>
-          </div>
+            <div class="d-grid">
+              <button type="submit" class="btn btn-primary btn-lg" id="submitBtn" disabled>
+                Create User
+              </button>
+            </div>
+          </form>
 
         </div>
-      </div>
-      <h3 class="mt-5">Registered Users</h3>
-
-      <div class="table-responsive">
-        <table class="table table-bordered table-striped mt-3">
-
-          <thead class="table-dark">
-            <tr>
-              <th>ID</th>
-              <th>Full Name</th>
-              <th>Username</th>
-              <th>Role</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            <?php include "../../api/users/list.php"; ?>
-          </tbody>
-
-        </table>
       </div>
     </div>
   </div>
 
-  <!-- Bootstrap JavaScript -->
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-  <script src="../../assets/js/users.js"></script>
-</body>
+  <!-- Registered users -->
+  <h3 class="mt-5">Registered Users</h3>
 
-</html>
+  <div class="table-responsive">
+    <table class="table table-bordered table-striped mt-3">
+      <thead class="table-dark">
+        <tr>
+          <th>ID</th>
+          <th>Full Name</th>
+          <th>Username</th>
+          <th>Role</th>
+          <th>Status</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <?php require __DIR__ . '/../../api/users/list.php'; ?>
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+<?php
+require_once __DIR__ . '/../../includes/footer.php';
+?>

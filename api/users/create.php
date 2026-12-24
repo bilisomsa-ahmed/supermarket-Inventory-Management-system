@@ -1,6 +1,8 @@
 <?php
+require_once __DIR__ . '/../../includes/auth.php';
 
-session_start();
+$user = requireRole('manager');
+$pdo = getDbConnection();
 
 function showError($message)
 {
@@ -24,8 +26,6 @@ if (
     showError("Invalid security token. Please try again.");
 }
 
-require_once __DIR__ . "/../../config/database.php";
-
 if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
   // 1. Receive form data
@@ -48,8 +48,8 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
   if (strlen($fullname) < 3 || strlen($fullname) > 100) {
     showError("Full name must be between 3 and 100 characters!");
   }
-  if (!preg_match("/^[a-zA-Z ]+$/", $fullname)) {
-    showError("Full name can only contain letters and spaces!");
+if (!preg_match("/^[\p{L}\s'-]+$/u", $fullname)) {
+    showError("Full name contains invalid characters!");
 }
 
   // 4. Validate username
@@ -85,7 +85,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
   // 9. Insert user
   $sql = "INSERT INTO users
-            (fullname, username, password, role)
+            (full_name, username, password, role)
             VALUES
             (:fullname, :username, :password, :role)";
 

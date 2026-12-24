@@ -1,42 +1,51 @@
 <?php
 
-require_once __DIR__ . "/../../config/database.php";
+// Load authentication functions
+require_once __DIR__ . "/../../includes/auth.php";
 
+// Only managers can view registered users
+$loggedInUser = requireRole('manager');
 
-$sql = "SELECT user_id, fullname, username, role, status
-        FROM users ORDER BY user_id DESC";
+// Get database connection
+$pdo = getDbConnection();
+
+// Fetch users
+$sql = "SELECT user_id, full_name, username, role, status
+        FROM users
+        ORDER BY user_id DESC";
 
 $stmt = $pdo->prepare($sql);
 $stmt->execute();
 
 $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-foreach ($users as $user) {
-    
-    // Start table row
+// Display users
+foreach ($users as $listedUser) {
+
     echo "<tr>";
 
-    echo "<td>" . htmlspecialchars($user['user_id']) . "</td>";
-    echo "<td>" . htmlspecialchars($user['fullname']) . "</td>";
-    echo "<td>" . htmlspecialchars($user['username']) . "</td>";
-    echo "<td>" . htmlspecialchars($user['role']) . "</td>";
-    echo "<td>" . htmlspecialchars($user['status']) . "</td>";
+    echo "<td>" . htmlspecialchars($listedUser['user_id']) . "</td>";
+    echo "<td>" . htmlspecialchars($listedUser['full_name']) . "</td>";
+    echo "<td>" . htmlspecialchars($listedUser['username']) . "</td>";
+    echo "<td>" . htmlspecialchars($listedUser['role']) . "</td>";
+    echo "<td>" . htmlspecialchars($listedUser['status']) . "</td>";
 
-    // Action column
     echo "<td>";
 
-    if ($user['status'] === 'active') {
+    if ($listedUser['status'] === 'active') {
 
         echo "
             <form action='../../api/users/deactivate.php'
-                method='POST'
-                onsubmit=\"return confirm('Are you sure you want to deactivate this user?');\">
-            <input type='hidden'
-        name='csrf_token'
-        value='" . htmlspecialchars($_SESSION['csrf_token']) . "'>
+                  method='POST'
+                  onsubmit=\"return confirm('Are you sure you want to deactivate this user?');\">
+
                 <input type='hidden'
-                name='user_id'
-                value='" . htmlspecialchars($user['user_id']) . "'>
+                       name='csrf_token'
+                       value='" . htmlspecialchars(getCsrfToken(), ENT_QUOTES, 'UTF-8') . "'>
+
+                <input type='hidden'
+                       name='user_id'
+                       value='" . htmlspecialchars($listedUser['user_id'], ENT_QUOTES, 'UTF-8') . "'>
 
                 <button type='submit' class='btn btn-danger btn-sm'>
                     Deactivate
@@ -44,11 +53,13 @@ foreach ($users as $user) {
 
             </form>
         ";
+
     } else {
 
         echo "<span class='badge bg-secondary'>Inactive</span>";
+
     }
+
     echo "</td>";
-    // Close table row
     echo "</tr>";
 }
